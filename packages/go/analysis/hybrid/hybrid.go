@@ -190,7 +190,7 @@ func createMissingADUser(ctx context.Context, db graph.Database, objectID string
 		newNode *graph.Node
 	)
 
-	slog.DebugContext(ctx, fmt.Sprintf("Matching AD User node with objectID %s not found, creating a new one", objectID))
+	slog.DebugContext(ctx, "Matching AD User node with objectID not found, creating a new one", slog.String("object_id", objectID))
 	properties := graph.AsProperties(map[string]any{
 		common.ObjectID.String(): objectID,
 	})
