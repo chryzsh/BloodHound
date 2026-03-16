@@ -44,6 +44,7 @@ const (
 	PruneTTL                 ParameterKey = "prune.ttl"
 	ReconciliationKey        ParameterKey = "analysis.reconciliation"
 	ScheduledAnalysis        ParameterKey = "analysis.scheduled"
+	ClientMetricsKey         ParameterKey = "pipeline.client_metrics"
 
 	// The below keys are not intended to be user updatable, so should not be added to IsValidKey
 	TrustedProxiesConfig                ParameterKey = "http.trusted_proxies"
@@ -91,7 +92,7 @@ func (s *Parameter) Map(value any) error {
 
 func (s *Parameter) IsValidKey(parameterKey ParameterKey) bool {
 	switch parameterKey {
-	case PasswordExpirationWindow, Neo4jConfigs, PruneTTL, CitrixRDPSupportKey, ReconciliationKey, ScheduledAnalysis:
+	case PasswordExpirationWindow, Neo4jConfigs, PruneTTL, CitrixRDPSupportKey, ReconciliationKey, ScheduledAnalysis, ClientMetricsKey:
 		return true
 	default:
 		return false
@@ -152,6 +153,8 @@ func (s *Parameter) Validate() utils.Errors {
 		v = &TimeoutLimitParameter{}
 	case EnvironmentTargetedAccessControlKey:
 		v = &EnvironmentTargetedAccessControlParameters{}
+	case ClientMetricsKey:
+		v = &ClientMetricsParameter{}
 	default:
 		return utils.Errors{errors.New("invalid key")}
 	}
@@ -574,6 +577,25 @@ func GetEnvironmentTargetedAccessControlParameters(ctx context.Context, service 
 		slog.WarnContext(ctx, "Failed to fetch environment targeted access control configuration; returning default values")
 	} else if err = etacParametersCfg.Map(&result); err != nil {
 		slog.WarnContext(ctx, "Invalid environment targeted access control configuration supplied; returning default values",
+			attr.Error(err))
+	}
+
+	return result
+}
+
+type ClientMetricsParameter struct {
+	Enabled bool `json:"enabled,omitempty"`
+}
+
+func GetClientMetricsParameter(ctx context.Context, service ParameterService) ClientMetricsParameter {
+	result := ClientMetricsParameter{
+		Enabled: false,
+	}
+
+	if clientMetricsCfg, err := service.GetConfigurationParameter(ctx, ClientMetricsKey); err != nil {
+		slog.WarnContext(ctx, "Failed to fetch client metrics configuration; returning default values")
+	} else if err = clientMetricsCfg.Map(&result); err != nil {
+		slog.WarnContext(ctx, "Invalid client metrics configuration supplied; returning default values",
 			attr.Error(err))
 	}
 
