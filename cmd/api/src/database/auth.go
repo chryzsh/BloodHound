@@ -275,7 +275,7 @@ func (s *BloodhoundDB) UpdateUser(ctx context.Context, user model.User) error {
 
 		// Clear a user's etac list before applying their new one when saving the user model
 		if user.AllEnvironments || user.EnvironmentTargetedAccessControl != nil {
-				bhdb := NewBloodhoundDB(tx, s.idResolver, s.config)
+			bhdb := NewBloodhoundDB(tx, s.idResolver, s.config)
 			if err := bhdb.DeleteEnvironmentTargetedAccessControlForUser(ctx, user); err != nil {
 				return fmt.Errorf("error deleting user's environment list: %w", err)
 			}
@@ -287,7 +287,7 @@ func (s *BloodhoundDB) UpdateUser(ctx context.Context, user model.User) error {
 			if err := tx.Raw("SELECT * FROM auth_secrets WHERE user_id = ?", user.ID).First(&authSecret).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 				return err
 			} else if authSecret.ID > 0 {
-					bhdb := NewBloodhoundDB(tx, s.idResolver, s.config)
+				bhdb := NewBloodhoundDB(tx, s.idResolver, s.config)
 				if err := bhdb.DeleteAuthSecret(ctx, authSecret); err != nil {
 					return err
 				}
@@ -413,6 +413,11 @@ func (s *BloodhoundDB) UpdateAuthToken(ctx context.Context, authToken model.Auth
 // Updates all auth tokens expiration field when API key expiration is enabled or disabled
 func (s *BloodhoundDB) UpdateAuthTokenExpiration(ctx context.Context) error {
 
+	// Attempt to Delete the Expired Tokens
+	if deletionErr := s.DeleteExpiredAuthTokens(ctx); deletionErr != nil {
+		return fmt.Errorf("error deleting expired auth tokens: %w", deletionErr)
+	}
+
 	// Create the Audit Details
 	auditDetails := model.AuditData{
 		"table":  "auth_tokens",
@@ -431,7 +436,7 @@ func (s *BloodhoundDB) UpdateAuthTokenExpiration(ctx context.Context) error {
 	// If Enabled Set Expiration Date for Auth Tokens; Unless the Token Expires before the New Expiration
 	// If Disabled Set Expiration Date for Auth Tokens to NULL
 	if apiExpParam.Enabled {
-		expirationDate := time.Now().AddDate(0, 0, apiExpParam.ExpirationPeriod)
+		expirationDate := sql.NullTime{Time: time.Now().AddDate(0, 0, apiExpParam.ExpirationPeriod), Valid: true}
 
 		return s.AuditableTransaction(ctx, auditEntry, func(tx *gorm.DB) error {
 			result := tx.WithContext(ctx).Exec("UPDATE auth_tokens SET expires_at = ? WHERE expires_at IS NULL OR expires_at > ?", expirationDate, expirationDate)
@@ -480,6 +485,28 @@ func (s *BloodhoundDB) GetUserToken(ctx context.Context, userId, tokenId uuid.UU
 		result    = s.db.WithContext(ctx).First(&authToken, "id = ? AND user_id = ?", tokenId, userId)
 	)
 	return authToken, CheckError(result)
+}
+
+func (s *BloodhoundDB) DeleteExpiredAuthTokens(ctx context.Context) error {
+
+	// Create the Audit Details
+	auditDetails := model.AuditData{
+		"table":   "auth_tokens",
+		"trigger": "API expiration configuration change",
+	}
+
+	// Create the Audit Entry
+	auditEntry, err := model.NewAuditEntry(model.AuditLogActionDeleteExpiredAuthTokens, model.AuditLogStatusIntent, auditDetails)
+	if err != nil {
+		return fmt.Errorf("error creating delete expired auth tokens audit entry: %w", err)
+	}
+
+	// Delete All Expired Auth Tokens
+	return s.AuditableTransaction(ctx, auditEntry, func(tx *gorm.DB) error {
+		result := tx.WithContext(ctx).Exec("DELETE FROM auth_tokens WHERE expires_at IS NOT NULL AND expires_at < NOW()")
+		return CheckError(result)
+	})
+
 }
 
 // DeleteAllAuthTokens deletes all tokens at startup if the APITokens parameter is disabled (enabled=false).
