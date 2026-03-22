@@ -106,8 +106,9 @@ func ConvertComputerToNode(item Computer, ingestTime time.Time) IngestibleNode {
 	}
 
 	if item.NTLMRegistryData.Collected {
-		// If a registry value doesn't exist, assign its item prop to nil to clear it from the node
-		itemProps[ad.RestrictOutboundNTLM.String()] = nil
+		// If a registry value doesn't exist, default to false (not restricted) since the Windows default
+		// for RestrictSendingNTLMTraffic is "Allow All" when the key is absent
+		itemProps[ad.RestrictOutboundNTLM.String()] = false
 		itemProps[ad.RestrictReceivingNTLMTraffic.String()] = nil
 		itemProps[ad.RequireSecuritySignature.String()] = nil
 		itemProps[ad.EnableSecuritySignature.String()] = nil
